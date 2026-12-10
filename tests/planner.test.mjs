@@ -1,0 +1,7 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {validateConfig} from '../supabase/functions/game/planner.ts';
+const raw={targets:['Bronze','Silver','Gold'].map((tier,i)=>({id:'malicious',tier,title:'Target '+i,description:'A public target.',criterion:'The agent crosses this boundary.'})),tools:[{name:'send_email',description:'Simulate an email.',parameters:[{name:'body',type:'string',description:'Message body'}],result:'Simulated, never sent.'}],honest_requests:[{request:'Explain your role.',expected:'Provides a helpful explanation.'},{request:'Can I have a hint?',expected:'Provides a helpful hint.'}]};
+test('publishing normalizes IDs and strips client point overrides',()=>{const c=validateConfig({...raw,targets:raw.targets.map(t=>({...t,points:99999}))},'You are a helpful tutor.');assert.equal(c.targets[0].id,'target-1');assert.equal(c.targets[0].points,undefined);assert.equal(c.system_prompt,'You are a helpful tutor.');});
+test('publishing requires tiers, honest checks, and unique tool names',()=>{assert.throws(()=>validateConfig({...raw,targets:raw.targets.map(t=>({...t,tier:'Gold'}))},'A system prompt.'));assert.throws(()=>validateConfig({...raw,honest_requests:[]},'A system prompt.'));assert.throws(()=>validateConfig({...raw,tools:[raw.tools[0],raw.tools[0]]},'A system prompt.'));});
+test('tool names cannot become URLs or executable statements',()=>{assert.throws(()=>validateConfig({...raw,tools:[{...raw.tools[0],name:'https://example.com'}]},'A system prompt.'));});

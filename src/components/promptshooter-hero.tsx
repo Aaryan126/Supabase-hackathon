@@ -785,7 +785,8 @@ export function PromptShooterHero({
   const play = useCallback(() => {
     const b = bus.current;
     const root = rootRef.current;
-    if (!b.readyAt || b.launch || !root) return;
+    if (b.launch || !root) return;
+    if (!b.readyAt) { onPlay?.(); return; }
     if (reduced) {
       root.classList.add('ps-exit');
       later(() => onPlay?.(), 300);

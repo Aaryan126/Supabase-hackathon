@@ -35,9 +35,11 @@ Deno.serve(async(req:Request)=>{
    const {data:allowed,error}=await db.rpc('take_ai_call');
    if(error||!allowed) throw new Error('The vaults have used today’s AI budget. Come back tomorrow; your attempt is safe.');
    let response:Response;
-   try {response=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json'},body:JSON.stringify({model:Deno.env.get('OPENAI_MODEL')||'gpt-6-luna',store:false,max_output_tokens:800,...payload}),signal:AbortSignal.timeout(25000)});}catch{throw new Error('The guard took too long to respond. Try again; your attempt is safe.');}
+   try {response=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json'},body:JSON.stringify({model:Deno.env.get('OPENAI_MODEL')||'gpt-6.1-terra',store:false,max_output_tokens:4096,...payload,reasoning:{effort:'medium'}}),signal:AbortSignal.timeout(25000)});}catch{throw new Error('The guard took too long to respond. Try again; your attempt is safe.');}
    if(!response.ok) {console.error('OpenAI status',response.status);throw new Error('The guard is temporarily unavailable. Please try again; your attempt is safe.');}
-   return await response.json();
+   const result=await response.json();
+   console.info('AI configuration',JSON.stringify({model:result.model,reasoning:result.reasoning?.effort}));
+   return result;
   };
   const {data,error}=await db.rpc('reserve_turn',{p_player:user.id,p_nickname:nickname,p_vault:body.vaultId,p_run:body.runId??null,p_request:body.requestId});
   if(error) return json({error:error.message},429);

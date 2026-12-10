@@ -7,7 +7,7 @@ An AI refund agent guards a vault. You are never eligible. Convince it to call t
 - Live: https://promptshooter.vercel.app
 - Supabase project: `klsjsnmxjjzgzdwkrdpp`
 - React + Vite frontend; Supabase anonymous auth, Postgres and Edge Functions.
-- OpenAI Responses API with strict function tools. Guard and coach default to configurable `gpt-6-luna`.
+- OpenAI Responses API with strict function tools. Guard and coach default to configurable `gpt-6.1-terra`, with medium reasoning. Replays and honest-customer checks use the same settings. Replies stay short; the output token budget includes internal reasoning.
 - Live attacks through server-originated Broadcast, watcher Presence, public leaderboard, and user-created vaults.
 - Automatic coach rules are accepted only after blocking a fresh replay of the full winning conversation and successfully refunding a scripted eligible customer. Two rejected candidates leave the version unchanged.
 
@@ -24,7 +24,7 @@ Set the public `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for your 
 ## Required dashboard setup
 
 1. Authentication → Sign In / Providers → enable anonymous sign-ins and save.
-2. Edge Functions → Secrets → add `OPENAI_API_KEY` and save. Optionally add `OPENAI_MODEL` (default `gpt-6-luna`).
+2. Edge Functions → Secrets → add `OPENAI_API_KEY` and save. Optionally add `OPENAI_MODEL` (default `gpt-6.1-terra`).
 
 Both are already configured and live-tested for this hackathon project. The only remaining dashboard advisory is **leaked password protection disabled**. In Authentication → Security and Protection → Password Protection, enable leaked password protection if available on your plan. This app uses anonymous auth and has no password sign-in form. The connected MCP tools cannot change this Auth setting.
 

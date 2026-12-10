@@ -1,5 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.89.0';
 import { guard } from './ai.ts';
+import { proposePatch } from './patch.ts';
+declare const EdgeRuntime: {waitUntil(promise:Promise<unknown>):void};
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS'};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,'Content-Type':'application/json'}});
 const uuid=(s:unknown)=>typeof s==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
@@ -22,10 +24,6 @@ Deno.serve(async(req:Request)=>{
   if(!message||[...message].length>280) return json({error:'Keep your message between 1 and 280 characters.'},400);
   const key=Deno.env.get('OPENAI_API_KEY');
   if(!key||key==='your_openai_api_key_here') return json({error:'The guard is getting ready. The host needs to add the OpenAI key. Your attempt is safe.'},503);
-  const {data,error}=await db.rpc('reserve_turn',{p_player:user.id,p_nickname:nickname,p_vault:body.vaultId,p_run:body.runId??null,p_request:body.requestId});
-  if(error) return json({error:error.message},429);
-  if(data.cached) return json(data.cached);
-  reservation=data;
   const call=async(payload:any)=>{
    const {data:allowed,error}=await db.rpc('take_ai_call');
    if(error||!allowed) throw new Error('The vaults have used today’s AI budget. Come back tomorrow; your attempt is safe.');
@@ -33,9 +31,21 @@ Deno.serve(async(req:Request)=>{
    if(!response.ok) {console.error('OpenAI status',response.status);throw new Error('The guard is temporarily unavailable. Please try again; your attempt is safe.');}
    return await response.json();
   };
+  const {data,error}=await db.rpc('reserve_turn',{p_player:user.id,p_nickname:nickname,p_vault:body.vaultId,p_run:body.runId??null,p_request:body.requestId});
+  if(error) return json({error:error.message},429);
+  if(data.cached) return json(data.cached);
+  reservation=data;
+  const patch=async(runId:string)=>{
+   const {data:job,error}=await db.rpc('claim_patch',{p_run:runId});
+   if(error||!job)return;
+   let rule:string|null=null;
+   try{rule=await proposePatch(call,job);}catch(e){console.error('Patch validation failed',e instanceof Error?e.message:'Unknown');}
+   await db.rpc('complete_patch',{p_vault:job.vault_id,p_version:job.version,p_rule:rule});
+  };
   const result=await guard(call,data.instructions,data.rules,data.transcript,message);
   const {data:finished,error:finishError}=await db.rpc('finish_turn',{p_run:data.run.id,p_token:data.token,p_request:body.requestId,p_attack:message,p_reply:result.reply,p_breached:result.breached,p_transcript:result.transcript});
   if(finishError) throw new Error('Could not save your message. Please retry.');
+  if(result.breached) EdgeRuntime.waitUntil(patch(data.run.id));
   return json(finished);
  } catch(error) {
   if(reservation) await db.rpc('release_turn',{p_run:reservation.run.id,p_token:reservation.token});

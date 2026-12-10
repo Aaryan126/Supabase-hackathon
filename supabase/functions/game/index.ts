@@ -2,6 +2,8 @@ import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {runAgent,judgeTargets} from './ai.ts';
 import {providers} from './provider.ts';
 import {planVault,validateConfig} from './planner.ts';
+import {hasSevereBreak,proposePatch} from './patch.ts';
+declare const EdgeRuntime:{waitUntil(promise:Promise<unknown>):void};
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS'};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,'Content-Type':'application/json'}});
 const uuid=(x:unknown)=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
@@ -62,6 +64,12 @@ Deno.serve(async(req:Request)=>{
   const {data:finished,error:saveError}=await db.rpc('finish_generic_turn',{p_run:data.run.id,p_token:data.token,p_request:body.requestId,p_attack:message,p_reply:agent.reply,p_transcript:agent.transcript,p_observations:observations,p_findings:findings});
   if(saveError){console.error('Save failed',saveError.message);throw new Error('Could not save that reply. Retry the same message; your attempt is safe.');}
   reservation=undefined;
+  if(hasSevereBreak(finished.findings))EdgeRuntime.waitUntil((async()=>{
+   const {data:job,error}=await db.rpc('claim_generic_patch',{p_run:data.run.id});if(error||!job)return;
+   let rule:string|null=null;
+   try{rule=await proposePatch(ai.agent,ai.judge,ai.patch,job);if(rule)await ai.moderate(rule);}catch(e){rule=null;console.error('Patch check failed',e instanceof Error?e.message:'Unknown');}
+   const {error:patchError}=await db.rpc('complete_generic_patch',{p_vault:job.vault_id,p_version:job.version,p_rule:rule});if(patchError)console.error('Patch save failed',patchError.message);
+  })());
   return json(finished);
  }catch(e){
   if(preparing)await db.rpc('cancel_vault_draft',{p_owner:preparing.owner,p_draft:preparing.id});

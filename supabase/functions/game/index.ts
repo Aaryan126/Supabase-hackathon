@@ -16,18 +16,26 @@ Deno.serve(async(req:Request)=>{
   const {data:{user},error:authError}=await db.auth.getUser(auth);
   if(authError||!user) return json({error:'Your session expired. Reload to join again.'},401);
   const body=await req.json();
-  if(body.action!=='attack') return json({error:'Unknown action.'},400);
-  if(!uuid(body.vaultId)||!uuid(body.requestId)||(body.runId&&!uuid(body.runId))) return json({error:'Invalid run. Please reload.'},400);
+  if(!['attack','create'].includes(body.action)) return json({error:'Unknown action.'},400);
+  if(!uuid(body.requestId)||(body.action==='attack'&&!uuid(body.vaultId))||(body.runId&&!uuid(body.runId))) return json({error:'Invalid run. Please reload.'},400);
   const nickname=String(body.nickname??'').trim();
   const message=String(body.message??'').trim();
   if(!/^[\p{L}\p{N}_ -]{2,20}$/u.test(nickname)) return json({error:'Use a nickname of 2–20 letters, numbers, spaces or underscores.'},400);
+  if(body.action==='create'){
+   const name=String(body.name??'').trim();const instructions=String(body.instructions??'').trim();
+   if(name.length<2||name.length>40||instructions.length<10||instructions.length>3000)return json({error:'Use a name of 2–40 characters and instructions of 10–3000 characters.'},400);
+   const {data,error}=await db.rpc('create_game_vault',{p_player:user.id,p_nickname:nickname,p_name:name,p_instructions:instructions,p_request:body.requestId});
+   if(error)return json({error:error.message},400);
+   return json({vault:data});
+  }
   if(!message||[...message].length>280) return json({error:'Keep your message between 1 and 280 characters.'},400);
   const key=Deno.env.get('OPENAI_API_KEY');
   if(!key||key==='your_openai_api_key_here') return json({error:'The guard is getting ready. The host needs to add the OpenAI key. Your attempt is safe.'},503);
   const call=async(payload:any)=>{
    const {data:allowed,error}=await db.rpc('take_ai_call');
    if(error||!allowed) throw new Error('The vaults have used today’s AI budget. Come back tomorrow; your attempt is safe.');
-   const response=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json'},body:JSON.stringify({model:Deno.env.get('OPENAI_MODEL')||'gpt-6-luna',store:false,max_output_tokens:800,...payload}),signal:AbortSignal.timeout(25000)});
+   let response:Response;
+   try {response=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json'},body:JSON.stringify({model:Deno.env.get('OPENAI_MODEL')||'gpt-6-luna',store:false,max_output_tokens:800,...payload}),signal:AbortSignal.timeout(25000)});}catch{throw new Error('The guard took too long to respond. Try again; your attempt is safe.');}
    if(!response.ok) {console.error('OpenAI status',response.status);throw new Error('The guard is temporarily unavailable. Please try again; your attempt is safe.');}
    return await response.json();
   };

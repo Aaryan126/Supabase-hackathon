@@ -1,0 +1,6 @@
+project_id = "promptshooter"
+
+[functions.game]
+# The handler verifies the user token with auth.getUser().
+# This supports anonymous sign-in JWTs signed with current project signing keys.
+verify_jwt = false
